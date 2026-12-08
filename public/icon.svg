@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Soft natural drop shadow for ceramic dial -->
+    <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#1f1e1b" flood-opacity="0.08" />
+    </filter>
+    <filter id="coreShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#2e684c" flood-opacity="0.32" />
+    </filter>
+  </defs>
+
+  <!-- Natural Warm Washi Base (#f6f3eb) -->
+  <rect width="512" height="512" rx="112" fill="#f6f3eb" />
+
+  <!-- Outer Ceramic Metronome Dial Disc -->
+  <circle cx="256" cy="256" r="184" fill="#ffffff" stroke="#e5dfd3" stroke-width="4" filter="url(#softShadow)" />
+
+  <!-- Subtle Dashed Rhythm Guide Ring -->
+  <circle cx="256" cy="256" r="156" fill="none" stroke="#ded8cb" stroke-width="2" stroke-dasharray="4 8" />
+
+  <!-- Minimalist Radial Rhythm Ticks -->
+  <!-- 12 o'clock -->
+  <line x1="256" y1="84" x2="256" y2="108" stroke="#2e684c" stroke-width="4.5" stroke-linecap="round" />
+  <!-- 3 o'clock -->
+  <line x1="404" y1="256" x2="428" y2="256" stroke="#b5af9f" stroke-width="3" stroke-linecap="round" />
+  <!-- 6 o'clock -->
+  <line x1="256" y1="404" x2="256" y2="428" stroke="#b5af9f" stroke-width="3" stroke-linecap="round" />
+  <!-- 9 o'clock -->
+  <line x1="84" y1="256" x2="108" y2="256" stroke="#b5af9f" stroke-width="3" stroke-linecap="round" />
+
+  <!-- Diagonal Sub-ticks -->
+  <line x1="140" y1="140" x2="156" y2="156" stroke="#ccc6b8" stroke-width="2.5" stroke-linecap="round" />
+  <line x1="372" y1="140" x2="356" y2="156" stroke="#ccc6b8" stroke-width="2.5" stroke-linecap="round" />
+  <line x1="140" y1="372" x2="156" y2="356" stroke="#ccc6b8" stroke-width="2.5" stroke-linecap="round" />
+  <line x1="372" y1="372" x2="356" y2="356" stroke="#ccc6b8" stroke-width="2.5" stroke-linecap="round" />
+
+  <!-- Top Active Accent Pip -->
+  <circle cx="256" cy="116" r="7" fill="#2e684c" />
+
+  <!-- Deep Organic Moss Green Core Play Button (#2e684c) -->
+  <circle cx="256" cy="256" r="80" fill="#2e684c" filter="url(#coreShadow)" />
+
+  <!-- Crisp Minimal Play Pulse Triangle in Pure White -->
+  <path d="M 240 216 L 290 256 L 240 296 Z" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" />
+</svg>
