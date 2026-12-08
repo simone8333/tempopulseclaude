@@ -120,6 +120,31 @@ export function rampTotalSeconds(ramp: RampSettings, beatsPerBar: number): numbe
   return ramp.durationSec;
 }
 
+export interface RangeGeometry {
+  /** Left edge of the START→END segment, % of the 30–300 scale. */
+  left: number;
+  /** Width of the segment (never thinner than 3%, so it stays visible). */
+  width: number;
+  /** Where the current tempo sits on the scale, %. */
+  ball: number;
+}
+
+/** Geometry of the START/END range bar and its moving ball, clamped inside the track. */
+export function rangeGeometry(
+  start: number,
+  end: number,
+  current: number,
+  min: number = MIN_BPM,
+  max: number = MAX_BPM
+): RangeGeometry {
+  const span = Math.max(1, max - min);
+  const pct = (bpm: number) => Math.min(100, Math.max(0, ((bpm - min) / span) * 100));
+  const startPct = pct(start);
+  const endPct = Math.max(startPct, pct(end));
+  const width = Math.max(3, endPct - startPct);
+  return { left: Math.min(100 - width, startPct), width, ball: pct(current) };
+}
+
 /** Formats seconds as m:ss. */
 export function formatTime(seconds: number): string {
   const total = Math.max(0, Math.round(seconds));

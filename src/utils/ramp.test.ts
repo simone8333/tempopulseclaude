@@ -8,6 +8,7 @@ import {
   continuousBeatInterval,
   continuousBpmAt,
   formatTime,
+  rangeGeometry,
 } from './ramp';
 
 test('beatDuration', () => {
@@ -96,6 +97,20 @@ test('step plan: 100 -> 140 every 4 bars in 3 minutes', () => {
 test('step plan with FROM equal to TO is a single step', () => {
   const plan = computeStepPlan(120, 120, 4, 4, 60);
   assert.deepEqual(plan.bpms, [120]);
+});
+
+test('rangeGeometry keeps segment and ball inside the 30–300 track', () => {
+  const mid = rangeGeometry(73, 261, 165);
+  assert.ok(mid.left > 15 && mid.left < 17);
+  assert.ok(mid.width > 69 && mid.width < 71);
+  assert.equal(mid.ball, 50);
+  const top = rangeGeometry(300, 300, 350);
+  assert.equal(top.width, 3);
+  assert.equal(top.left, 97);
+  assert.equal(top.ball, 100);
+  const bottom = rangeGeometry(30, 30, 10);
+  assert.equal(bottom.left, 0);
+  assert.equal(bottom.ball, 0);
 });
 
 test('formatTime', () => {

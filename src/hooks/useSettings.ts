@@ -58,7 +58,7 @@ export function normalizeSettings(input: Partial<Settings>): Settings {
     rampTo: Math.max(tempo, clampBpm(typeof s.rampTo === 'number' ? s.rampTo : 140, MIN_BPM, MAX_BPM)),
     rampDuration: clampInt(s.rampDuration, 15, 600, 180),
     rampMode: s.rampMode === 'steps' ? 'steps' : 'continuous',
-    barsPerStep: clampInt(s.barsPerStep, 1, 16, 4),
+    barsPerStep: clampInt(s.barsPerStep, 1, 64, 4),
     rampEnd: s.rampEnd === 'stop' ? 'stop' : 'hold',
   };
 }
