@@ -1,8 +1,6 @@
 {
-  "name": "Remix Remix TempoPulse Iphone - Metronomo Batteria Intelligente",
-  "description": "Metronomo minimale per smartphone e studio della batteria con accelerazione graduale o a scatti, accenti per battito e suoni acustici di woodblock e clave.",
+  "name": "TempoPulse",
+  "description": "Minimal metronome with tempo ramp (continuous or steps), five real sounds, works offline.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }
