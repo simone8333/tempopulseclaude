@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import '@fontsource/m-plus-1/latin-300.css';
-import '@fontsource/m-plus-1/latin-400.css';
-import '@fontsource/m-plus-1/latin-500.css';
+import '@fontsource/zen-kaku-gothic-new/latin-300.css';
+import '@fontsource/zen-kaku-gothic-new/latin-400.css';
+import '@fontsource/zen-kaku-gothic-new/latin-500.css';
 import App from './App.tsx';
 import './index.css';
 

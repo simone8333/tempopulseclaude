@@ -7,6 +7,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dial } from './components/Dial';
+import { Digits } from './components/Digits';
 import { NoteGlyph, RampIcon, ResetIcon } from './components/icons';
 import { RangeBar } from './components/RangeBar';
 import { RampSheet, TimeSignatureSheet } from './components/Sheets';
@@ -103,7 +104,7 @@ export default function App() {
               <NoteGlyph value={settings.noteValue} className="tempo-note" />
               <span className="tempo-eq">=</span>
             </span>
-            <span className="tempo-value">{shownBpm}</span>
+            <Digits className="tempo-value" value={shownBpm} />
           </div>
 
           <div className="beats" role="group" aria-label="Accents">
@@ -125,9 +126,9 @@ export default function App() {
             <div className="ramp">
               <button type="button" className="ramp-open" onClick={() => setSheet('ramp')} aria-label="Ramp settings">
                 <span className="ramp-row">
-                  <span className="ramp-val">{settings.tempo}</span>
-                  <span className="ramp-time">{live.done ? 'done' : formatTime(remaining)}</span>
-                  <span className="ramp-val">{settings.rampTo}</span>
+                  <Digits className="ramp-val" value={settings.tempo} />
+                  {live.done ? <span className="ramp-time">done</span> : <Digits className="ramp-time" value={formatTime(remaining)} />}
+                  <Digits className="ramp-val" value={settings.rampTo} />
                 </span>
                 <RangeBar start={settings.tempo} end={settings.rampTo} current={live.bpm} showBall={rampStarted} />
               </button>

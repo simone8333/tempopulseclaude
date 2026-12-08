@@ -144,17 +144,20 @@ export function Segmented<T extends string>({
   options: [T, string][];
   onChange: (v: T) => void;
 }) {
+  // Same shape as every other block in the sheets: caption on top, equal chips below.
   return (
-    <div className="row">
-      <span className="row-label">{label}</span>
-      <div className="seg" role="radiogroup" aria-label={label}>
+    <section className="block">
+      <div className="block-head">
+        <span className="cap">{label}</span>
+      </div>
+      <div className="chips" role="radiogroup" aria-label={label}>
         {options.map(([v, text]) => (
           <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onChange(v)}>
             {text}
           </button>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 

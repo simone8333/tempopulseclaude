@@ -2,6 +2,7 @@ import React from 'react';
 import { NOTE_VALUES, NoteValue, Settings } from '../hooks/useSettings';
 import { MAX_BPM, MIN_BPM, StepPlan, formatTime } from '../utils/ramp';
 import { Segmented, Sheet, Stepper, Switch } from './controls';
+import { Digits } from './Digits';
 import { NoteGlyph } from './icons';
 import { RangeBar } from './RangeBar';
 
@@ -133,10 +134,10 @@ export function RampSheet({
         <section className="block">
           <div className="block-head">
             <span className="cap">
-              Start <b>{settings.tempo}</b>
+              Start <Digits className="cap-value" value={settings.tempo} />
             </span>
             <span className="cap">
-              End <b>{settings.rampTo}</b>
+              End <Digits className="cap-value" value={settings.rampTo} />
             </span>
           </div>
           <RangeBar start={settings.tempo} end={settings.rampTo} current={liveBpm} showBall={started} />
@@ -210,7 +211,7 @@ export function RampSheet({
             <label className="cap" htmlFor="ramp-duration">
               Duration
             </label>
-            <span className="block-value">{formatTime(duration)}</span>
+            <Digits className="block-value" value={formatTime(duration)} />
           </div>
           <input
             id="ramp-duration"
