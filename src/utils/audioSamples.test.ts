@@ -12,8 +12,6 @@ import {
   getSoundKey,
   getSampleUrl,
   getSampleLoadOrder,
-  clampBpm,
-  calculateTapTempoBpm,
 } from './audioSamples';
 
 test('getSoundKey and getSampleUrl return canonical keys and versioned URLs', () => {
@@ -28,23 +26,6 @@ test('getSampleLoadOrder places the priority kit first without duplicates', () =
   assert.equal(order[1], 'clave_accent');
   assert.equal(order.length, SOUND_KITS.length * 2);
   assert.equal(new Set(order).size, SOUND_KITS.length * 2);
-});
-
-test('clampBpm clamps and rounds cleanly within [30, 300]', () => {
-  assert.equal(clampBpm(10), 30);
-  assert.equal(clampBpm(450), 300);
-  assert.equal(clampBpm(120.6), 121);
-  assert.equal(clampBpm(Number.NaN), 30);
-});
-
-test('calculateTapTempoBpm averages intervals inside 3s window and drops stale taps', () => {
-  const single = calculateTapTempoBpm([1000]);
-  assert.equal(single.bpm, null);
-
-  // 500ms intervals -> 120 BPM, stale 0ms tap pruned cleanly
-  const steady = calculateTapTempoBpm([0, 4000, 4500, 5000]);
-  assert.equal(steady.bpm, 120);
-  assert.deepEqual(steady.recentTaps, [4000, 4500, 5000]);
 });
 
 test('AudioContext options avoid forced sampleRate and use balanced latencyHint', () => {

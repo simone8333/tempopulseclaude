@@ -1,166 +1,180 @@
 /**
- * TempoPulse - Minimalist Drum Metronome
- * Japanese Minimalist & Pure Drawing Aesthetic
- * Fine Sumi ink lines, natural washi paper, deep moss green, and tactile calm order
+ * TempoPulse — a quiet metronome. Washi paper, sumi ink, moss green.
+ * One fixed screen, no scrolling, in portrait and landscape; settings live in two sheets.
+ * Nothing on screen moves with the beat: you listen to a metronome, you don't watch it.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Dial } from './components/Dial';
+import { NoteGlyph, RampIcon, ResetIcon } from './components/icons';
+import { RampSheet, TimeSignatureSheet } from './components/Sheets';
 import { useMetronome } from './hooks/useMetronome';
-import { Header } from './components/Header';
-import { ProDisplay } from './components/ProDisplay';
-import { ProDialWheel } from './components/ProDialWheel';
-import { ProTempoBar } from './components/ProTempoBar';
-import { AccelerationSection } from './components/AccelerationSection';
-import { TimeSignatureSheet } from './components/TimeSignatureSheet';
-import { audioEngine, SoundKit } from './utils/audioEngine';
-import { calculateTapTempoBpm } from './utils/audioSamples';
+import { useSettings } from './hooks/useSettings';
+import type { SoundKit } from './utils/audioSamples';
+import { calculateTapTempoBpm, formatTime } from './utils/ramp';
+
+const KITS: { id: SoundKit; label: string }[] = [
+  { id: 'mechanical', label: 'mech' },
+  { id: 'korg', label: 'korg' },
+  { id: 'woodblock', label: 'wood' },
+  { id: 'stick', label: 'stick' },
+  { id: 'clave', label: 'clave' },
+];
 
 export default function App() {
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [settings, update] = useSettings();
+  const { playing, live, rampTotal, plan, rampStarted, toggle, resetRamp, preview } = useMetronome(settings);
+  const [sheet, setSheet] = useState<'none' | 'time' | 'ramp'>('none');
+  const [tapFlash, setTapFlash] = useState(false);
+  const taps = useRef<number[]>([]);
 
-  const {
-    numerator,
-    setNumerator,
-    denominator,
-    setDenominator,
-    beatAccents,
-    toggleBeatAccent,
-    accelerationEnabled,
-    setAccelerationEnabled,
-    accelMode,
-    setAccelMode,
-    initialBpm,
-    handleInitialBpmChange,
-    finalBpm,
-    handleFinalBpmChange,
-    durationSeconds,
-    setDurationSeconds,
-    measuresPerStep,
-    setMeasuresPerStep,
-    soundKit,
-    setSoundKit,
-    playbackState,
-    startMetronome,
-    pauseMetronome,
-    resumeMetronome,
-    resetMetronome,
-  } = useMetronome();
+  // During a ramp the tempo belongs to the ramp: the dial and TAP wait for Reset.
+  const locked = settings.rampOn && rampStarted;
+  const shownBpm = rampStarted ? live.bpm : settings.tempo;
 
-  // Tap tempo calculation
-  const tapTimesRef = useRef<number[]>([]);
-  const handleTapTempo = () => {
-    const now = Date.now();
-    const { bpm, recentTaps } = calculateTapTempoBpm([...tapTimesRef.current, now]);
-    tapTimesRef.current = recentTaps;
-    if (bpm !== null) {
-      handleInitialBpmChange(bpm);
-    }
+  const setTempo = useCallback((tempo: number) => update({ tempo }), [update]);
+
+  const tap = (timeStamp: number) => {
+    if (locked) return;
+    setTapFlash(true);
+    window.setTimeout(() => setTapFlash(false), 120);
+    const { bpm, recentTaps } = calculateTapTempoBpm([...taps.current, timeStamp]);
+    taps.current = recentTaps;
+    if (bpm !== null) setTempo(bpm);
   };
 
-  const handlePreviewSound = (isAccent: boolean) => {
-    void audioEngine.preview(soundKit, isAccent);
+  const changeKit = (kit: SoundKit) => {
+    update({ kit });
+    preview(kit, true);
   };
 
-  const handleSoundKitChange = (kit: SoundKit) => {
-    setSoundKit(kit);
-    if (!playbackState.isRunning || playbackState.isPaused) {
-      void audioEngine.preview(kit, true);
-    }
+  const toggleAccent = (i: number) => {
+    const accent = !settings.accents[i];
+    update((s) => ({ accents: s.accents.map((a, j) => (j === i ? accent : a)) }));
+    preview(settings.kit, accent);
   };
 
-  const handleTogglePlay = () => {
-    if (!playbackState.isRunning) {
-      startMetronome();
-    } else if (playbackState.isPaused) {
-      resumeMetronome();
-    } else {
-      pauseMetronome();
-    }
-  };
+  // Keyboard: space plays, arrows nudge the tempo, T taps.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (sheet !== 'none' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        toggle();
+      } else if (e.key === 't' || e.key === 'T') {
+        tap(e.timeStamp);
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !locked && !(e.target as HTMLElement).closest('[role="slider"]')) {
+        e.preventDefault();
+        setTempo(settings.tempo + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 5 : 1));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
-  const currentBpm = playbackState.isRunning ? playbackState.currentBpm : initialBpm;
-  const isPlaying = playbackState.isRunning && !playbackState.isPaused;
+  const remaining = Math.max(0, rampTotal * (1 - live.progress));
 
   return (
-    <div className="min-h-dvh w-full flex flex-col font-sans select-none overflow-y-auto bg-[#f6f3eb] text-[#1f1e1b]">
-      <main className="metronome-main relative w-full mx-auto min-h-dvh flex-1 flex flex-col px-3.5 sm:px-4 pl-[max(0.85rem,env(safe-area-inset-left))] pr-[max(0.85rem,env(safe-area-inset-right))] pt-[max(0.65rem,env(safe-area-inset-top))] pb-[max(0.65rem,env(safe-area-inset-bottom))] min-w-0">
-        {/* 1. Header with Brand & Sound Selector (Mechanical / Korg / Wood / Stick / Clave) */}
-        <Header
-          soundKit={soundKit}
-          onSoundKitChange={handleSoundKitChange}
-        />
+    <div className="app">
+      <section className="panel">
+        <nav className="kits" aria-label="Sound">
+          {KITS.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              className="kit"
+              aria-pressed={settings.kit === k.id}
+              onClick={() => changeKit(k.id)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </nav>
 
-        {/* Responsive Workspace: single-column on mobile portrait, 2-column studio grid on iPad landscape & desktop */}
-        <div className="metronome-grid">
-          <div className="metronome-left-col">
-            {/* 2. Top Display (BPM, TS, Subdivision, Rectangular Beat Bars without numbers) */}
-            <ProDisplay
-              currentBpm={currentBpm}
-              numerator={numerator}
-              denominator={denominator}
-              beatAccents={beatAccents}
-              onToggleAccent={toggleBeatAccent}
-              onPreviewSound={handlePreviewSound}
-              activeBeat={playbackState.activeBeat}
-              isPlaying={isPlaying}
-              drawerOpen={drawerOpen}
-              onToggleDrawer={() => setDrawerOpen((prev) => !prev)}
-            />
-
-            {/* 3. Acceleration Section */}
-            <AccelerationSection
-              accelerationEnabled={accelerationEnabled}
-              onToggleAcceleration={setAccelerationEnabled}
-              accelMode={accelMode}
-              onAccelModeChange={setAccelMode}
-              durationSeconds={durationSeconds}
-              onDurationSecondsChange={setDurationSeconds}
-              measuresPerStep={measuresPerStep}
-              onMeasuresPerStepChange={setMeasuresPerStep}
-              initialBpm={initialBpm}
-              onInitialBpmChange={handleInitialBpmChange}
-              finalBpm={finalBpm}
-              onFinalBpmChange={handleFinalBpmChange}
-              isPlaying={playbackState.isRunning}
-              currentBpm={playbackState.currentBpm}
-            />
-
-            {/* 4. Constant Tempo Slider (Shown when acceleration is off) */}
-            {!accelerationEnabled && (
-              <ProTempoBar
-                initialBpm={initialBpm}
-                onInitialBpmChange={handleInitialBpmChange}
-                currentBpm={currentBpm}
-              />
-            )}
-          </div>
-
-          <div className="metronome-right-col">
-            {/* 5. Central Balanced Dial Wheel with Play Button, 4/4, Reset, and TAP */}
-            <ProDialWheel
-              isPlaying={isPlaying}
-              onTogglePlay={handleTogglePlay}
-              onReset={resetMetronome}
-              onTapTempo={handleTapTempo}
-              numerator={numerator}
-              denominator={denominator}
-              onOpenTimeSignature={() => setDrawerOpen(true)}
-              currentBpm={currentBpm}
-              onBpmChange={handleInitialBpmChange}
-            />
-          </div>
+        <div className="tempo" aria-label={`${shownBpm} beats per minute`}>
+          <NoteGlyph value={settings.noteValue} className="tempo-note" />
+          <span className="tempo-eq" aria-hidden="true">
+            =
+          </span>
+          <span className="tempo-value">{shownBpm}</span>
         </div>
 
-        {/* 6. Time Signature Settings Modal (Clean minimal tool) */}
-        <TimeSignatureSheet
-          isOpen={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-          numerator={numerator}
-          denominator={denominator}
-          onNumeratorChange={setNumerator}
-          onDenominatorChange={setDenominator}
-        />
-      </main>
+        <div className="beats" role="group" aria-label="Accents">
+          {settings.accents.map((accent, i) => (
+            <button
+              key={i}
+              type="button"
+              className="beat"
+              aria-pressed={accent}
+              aria-label={`Beat ${i + 1}`}
+              onClick={() => toggleAccent(i)}
+            >
+              <span />
+            </button>
+          ))}
+        </div>
+
+        {settings.rampOn && (
+          <div className="ramp">
+            <button type="button" className="ramp-open" onClick={() => setSheet('ramp')} aria-label="Ramp settings">
+              <span className="ramp-range">
+                {settings.tempo}
+                <span className="ramp-arrow" aria-hidden="true">
+                  →
+                </span>
+                {settings.rampTo}
+              </span>
+              <span className="ramp-track" aria-hidden="true">
+                <span style={{ transform: `scaleX(${live.progress})` }} />
+              </span>
+              <span className="ramp-time">{live.done ? 'done' : formatTime(remaining)}</span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn ramp-reset"
+              onClick={resetRamp}
+              aria-label="Restart ramp"
+              disabled={!rampStarted}
+            >
+              <ResetIcon />
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="dial-area">
+        <Dial bpm={settings.tempo} playing={playing} locked={locked} onBpmChange={setTempo} onToggle={toggle} />
+      </section>
+
+      <nav className="bar" aria-label="Controls">
+        <button type="button" className="pill" onClick={() => setSheet('time')} aria-label="Time signature">
+          {settings.beatsPerBar}/{settings.noteValue}
+        </button>
+        <button
+          type="button"
+          className="round"
+          aria-pressed={settings.rampOn}
+          onClick={() => setSheet('ramp')}
+          aria-label="Ramp"
+        >
+          <RampIcon />
+        </button>
+        <button
+          type="button"
+          className="pill tap"
+          data-flash={tapFlash}
+          disabled={locked}
+          onPointerDown={(e) => tap(e.timeStamp)}
+          onClick={(e) => {
+            if (e.detail === 0) tap(e.timeStamp); // keyboard
+          }}
+        >
+          TAP
+        </button>
+      </nav>
+
+      <TimeSignatureSheet open={sheet === 'time'} onClose={() => setSheet('none')} settings={settings} update={update} />
+      <RampSheet open={sheet === 'ramp'} onClose={() => setSheet('none')} settings={settings} update={update} plan={plan} />
     </div>
   );
 }

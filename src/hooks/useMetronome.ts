@@ -1,418 +1,289 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { audioEngine, SoundKit } from '../utils/audioEngine';
-import { clampBpm } from '../utils/audioSamples';
-import {
-  getBeatDuration,
-  getGradualBpmAtTime,
-  computeSteppedAccelerationPlan,
-  StepAccelerationPlan,
-} from '../utils/tempoCalculator';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { audioEngine } from '../utils/audioEngine';
+import type { SoundKit } from '../utils/audioSamples';
+import { computeStepPlan, continuousBeatInterval, continuousBpmAt } from '../utils/ramp';
+import { keepScreenOn } from '../utils/wakeLock';
+import type { Settings } from './useSettings';
 
-export type AccelMode = 'gradual' | 'stepped';
+/** How far ahead clicks are queued on the audio clock. Survives ~200 ms browser hiccups. */
+const LOOKAHEAD_SEC = 0.2;
+const TICK_MS = 25;
+const UI_MS = 100;
 
-export interface MetronomeState {
-  isRunning: boolean;
-  isPaused: boolean;
-  activeBeat: number; // 0-indexed current beat
-  currentMeasure: number; // 1-indexed
-  currentBpm: number;
-  elapsedTime: number; // seconds
-  hasCompleted: boolean;
+interface ScheduledBeat {
+  time: number;
+  bpm: number;
+  rampTime: number;
+  stepIndex: number;
+  barInStep: number;
 }
 
-export function useMetronome() {
-  // Config state
-  const [numerator, setNumerator] = useState<number>(4);
-  const [denominator, setDenominator] = useState<number>(4);
-  const [beatAccents, setBeatAccents] = useState<boolean[]>([true, false, false, false]);
+export interface LiveState {
+  /** Tempo of the beat sounding now (or where the ramp will resume). */
+  bpm: number;
+  /** Ramp progress 0..1. */
+  progress: number;
+  /** Ramp finished with "stop". */
+  done: boolean;
+}
 
-  const [accelerationEnabled, setAccelerationEnabled] = useState<boolean>(false);
-  const [accelMode, setAccelMode] = useState<AccelMode>('gradual');
+/**
+ * Plays the metronome. All timing lives on the Web Audio clock: a short timer queues the
+ * clicks LOOKAHEAD_SEC ahead with sample-accurate start times; React only reads the result.
+ */
+export function useMetronome(settings: Settings) {
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
-  const [initialBpm, setInitialBpm] = useState<number>(100);
-  const [finalBpm, setFinalBpm] = useState<number>(140);
+  const plan = useMemo(
+    () =>
+      computeStepPlan(settings.tempo, settings.rampTo, settings.beatsPerBar, settings.barsPerStep, settings.rampDuration),
+    [settings.tempo, settings.rampTo, settings.beatsPerBar, settings.barsPerStep, settings.rampDuration]
+  );
+  const planRef = useRef(plan);
+  planRef.current = plan;
 
-  // Duration in seconds for acceleration
-  const [durationSeconds, setDurationSeconds] = useState<number>(180); // 3 minutes default
-  const [measuresPerStep, setMeasuresPerStep] = useState<number>(4);
-  const [stopOnComplete, setStopOnComplete] = useState<boolean>(false);
+  const rampTotal = settings.rampMode === 'steps' ? plan.totalSeconds : settings.rampDuration;
+  const rampTotalRef = useRef(rampTotal);
+  rampTotalRef.current = rampTotal;
 
-  const [soundKit, setSoundKit] = useState<SoundKit>('mechanical');
-  const [volume, setVolume] = useState<number>(0.85);
+  const [playing, setPlaying] = useState(false);
+  const [live, setLive] = useState<LiveState>({ bpm: settings.tempo, progress: 0, done: false });
 
-  // Runtime playback state
-  const [playbackState, setPlaybackState] = useState<MetronomeState>({
-    isRunning: false,
-    isPaused: false,
-    activeBeat: -1,
-    currentMeasure: 1,
-    currentBpm: 100,
-    elapsedTime: 0,
-    hasCompleted: false,
+  const run = useRef({
+    playing: false,
+    starting: false,
+    nextTime: 0,
+    beatInBar: 0,
+    // Ramp position of the next beat
+    rampTime: 0,
+    stepIndex: 0,
+    barInStep: 0,
+    ended: false,
+    endAt: 0,
+    done: false,
+    log: [] as ScheduledBeat[],
+    timer: 0,
+    uiTimer: 0,
   });
 
-  // Dynamic values stored in refs to avoid stale closures in audio scheduler
-  const initialBpmRef = useRef<number>(initialBpm);
-  initialBpmRef.current = initialBpm;
-
-  const finalBpmRef = useRef<number>(finalBpm);
-  finalBpmRef.current = finalBpm;
-
-  const accelerationEnabledRef = useRef<boolean>(accelerationEnabled);
-  accelerationEnabledRef.current = accelerationEnabled;
-
-  const accelModeRef = useRef<AccelMode>(accelMode);
-  accelModeRef.current = accelMode;
-
-  const durationSecondsRef = useRef<number>(durationSeconds);
-  durationSecondsRef.current = durationSeconds;
-
-  const soundKitRef = useRef<SoundKit>(soundKit);
-  soundKitRef.current = soundKit;
-
-  const beatAccentsRef = useRef<boolean[]>(beatAccents);
-  beatAccentsRef.current = beatAccents;
-
-  const numeratorRef = useRef<number>(numerator);
-  numeratorRef.current = numerator;
-
-  // Mutable refs for lookahead scheduling
-  const isRunningRef = useRef<boolean>(false);
-  const isPausedRef = useRef<boolean>(false);
-  const isStartingRef = useRef<boolean>(false);
-  const schedulerTimerRef = useRef<number | null>(null);
-  const beatTimersRef = useRef<Set<number>>(new Set());
-
-  // Scheduling clock pointers
-  const nextBeatTimeRef = useRef<number>(0);
-  const totalBeatsPlayedRef = useRef<number>(0);
-  const sessionStartTimeRef = useRef<number>(0);
-
-  // Stepped acceleration precomputed plan
-  const steppedPlanRef = useRef<StepAccelerationPlan | null>(null);
-  const currentStepIndexRef = useRef<number>(0);
-  const currentStepMeasureCountRef = useRef<number>(0);
-
-  const clearScheduledTimers = useCallback(() => {
-    if (schedulerTimerRef.current !== null) {
-      clearInterval(schedulerTimerRef.current);
-      schedulerTimerRef.current = null;
-    }
-    for (const timerId of beatTimersRef.current) {
-      clearTimeout(timerId);
-    }
-    beatTimersRef.current.clear();
-  }, []);
-
-  // Pre-fetch raw WAV bytes early & prioritize any newly selected kit
-  useEffect(() => {
-    audioEngine.preloadRawSamples(soundKit);
-    if (audioEngine.getContext()) {
-      void audioEngine.ensureKitReady(soundKit);
-    }
-  }, [soundKit]);
-
-  // Update beatAccents array when numerator changes
-  useEffect(() => {
-    setBeatAccents((prev) => {
-      const next: boolean[] = [];
-      for (let i = 0; i < numerator; i++) {
-        next.push(i < prev.length ? prev[i] : false);
-      }
-      return next;
-    });
-  }, [numerator]);
-
-  // Sync volume with audioEngine
-  useEffect(() => {
-    audioEngine.setVolume(volume);
-  }, [volume]);
-
-  // Keep stepped plan updated
-  const computedSteppedPlan = computeSteppedAccelerationPlan(
-    initialBpm,
-    finalBpm,
-    numerator,
-    measuresPerStep,
-    durationSeconds
-  );
-  const computedSteppedPlanRef = useRef(computedSteppedPlan);
-  computedSteppedPlanRef.current = computedSteppedPlan;
-
-  const toggleBeatAccent = useCallback((index: number) => {
-    setBeatAccents((prev) => {
-      const copy = [...prev];
-      copy[index] = !copy[index];
-      return copy;
-    });
-  }, []);
-
-  const handleInitialBpmChange = useCallback((newVal: number) => {
-    const clamped = clampBpm(newVal);
-    setInitialBpm(clamped);
-    initialBpmRef.current = clamped;
-
-    if (finalBpmRef.current < clamped) {
-      setFinalBpm(clamped);
-      finalBpmRef.current = clamped;
-    }
-
-    // Immediately update playbackState currentBpm if acceleration is off or if stopped/paused
-    if (!accelerationEnabledRef.current || !isRunningRef.current || isPausedRef.current) {
-      setPlaybackState((p) => (p.currentBpm === clamped ? p : { ...p, currentBpm: clamped }));
-    }
-  }, []);
-
-  const handleFinalBpmChange = useCallback((newVal: number) => {
-    const clamped = clampBpm(newVal, initialBpmRef.current, 300);
-    setFinalBpm(clamped);
-    finalBpmRef.current = clamped;
-  }, []);
-
-  /**
-   * Schedules audio beat + synchronized UI highlight timeout (tracked for clean cancellation).
-   */
-  const scheduleBeat = (beatNumberInMeasure: number, time: number, beatBpm: number, beatIndex: number) => {
-    const isAccent = beatAccentsRef.current[beatNumberInMeasure] ?? false;
-    audioEngine.playSample(soundKitRef.current, isAccent, time);
-
-    const audioCtx = audioEngine.getContext();
-    if (!audioCtx) return;
-
-    const delayMs = Math.max(0, (time - audioCtx.currentTime) * 1000);
-    const timerId = window.setTimeout(() => {
-      beatTimersRef.current.delete(timerId);
-      if (!isRunningRef.current || isPausedRef.current) return;
-      const measure = Math.floor(beatIndex / numeratorRef.current) + 1;
-      const displayBpm = accelerationEnabledRef.current
-        ? Math.round(beatBpm * 10) / 10
-        : initialBpmRef.current;
-
-      setPlaybackState((prev) => ({
-        ...prev,
-        activeBeat: beatNumberInMeasure,
-        currentMeasure: measure,
-        currentBpm: displayBpm,
-      }));
-    }, delayMs);
-
-    beatTimersRef.current.add(timerId);
+  const clearTimers = () => {
+    const r = run.current;
+    window.clearInterval(r.timer);
+    window.clearInterval(r.uiTimer);
+    r.timer = 0;
+    r.uiTimer = 0;
   };
 
-  /**
-   * Core Lookahead Scheduler loop.
-   * Runs every 25ms, scheduling beats up to 100ms in advance.
-   */
-  const runScheduler = useCallback(() => {
-    const audioCtx = audioEngine.getContext();
-    if (!audioCtx || !isRunningRef.current || isPausedRef.current) return;
+  /** Queues every beat that falls inside the lookahead window. */
+  const tick = useCallback(() => {
+    const ctx = audioEngine.getContext();
+    const r = run.current;
+    if (!ctx || !r.playing || r.ended) return;
+    const s = settingsRef.current;
 
-    const scheduleAheadTime = 0.1; // 100ms lookahead
-    const currentTime = audioCtx.currentTime;
+    // Back from a long stall (tab in background): skip ahead instead of firing a burst of late clicks.
+    if (r.nextTime < ctx.currentTime - 0.25) r.nextTime = ctx.currentTime + 0.05;
 
-    // If returning after background timer throttling left the clock far behind, catch up cleanly
-    if (nextBeatTimeRef.current < currentTime - 0.25) {
-      nextBeatTimeRef.current = currentTime + 0.02;
-    }
+    while (r.nextTime < ctx.currentTime + LOOKAHEAD_SEC) {
+      let bpm: number;
+      let interval: number;
 
-    while (nextBeatTimeRef.current < currentTime + scheduleAheadTime) {
-      const beatIndex = totalBeatsPlayedRef.current;
-      const currentNum = numeratorRef.current;
-      const beatInMeasure = beatIndex % currentNum;
-      const beatTime = nextBeatTimeRef.current;
-
-      const isAccel = accelerationEnabledRef.current;
-      const mode = accelModeRef.current;
-      const initBpm = initialBpmRef.current;
-      const finBpm = finalBpmRef.current;
-      const durSecs = durationSecondsRef.current;
-
-      let beatBpm = initBpm;
-
-      if (!isAccel) {
-        beatBpm = initBpm;
-      } else if (mode === 'gradual') {
-        const elapsedSinceStart = beatTime - sessionStartTimeRef.current;
-        beatBpm =
-          elapsedSinceStart >= durSecs
-            ? finBpm
-            : getGradualBpmAtTime(elapsedSinceStart, initBpm, finBpm, durSecs);
-      } else if (mode === 'stepped') {
-        const plan = steppedPlanRef.current || computedSteppedPlanRef.current;
-        const currentStep = plan.steps[currentStepIndexRef.current] || plan.steps[plan.steps.length - 1];
-        beatBpm = currentStep.bpm;
+      if (!s.rampOn) {
+        bpm = s.tempo;
+        interval = 60 / bpm;
+      } else if (s.rampMode === 'continuous') {
+        if (r.beatInBar === 0 && s.rampEnd === 'stop' && r.rampTime >= s.rampDuration - 1e-6) {
+          r.ended = true;
+          r.endAt = r.nextTime;
+          break;
+        }
+        bpm = continuousBpmAt(r.rampTime, s.tempo, s.rampTo, s.rampDuration);
+        interval = continuousBeatInterval(r.rampTime, s.tempo, s.rampTo, s.rampDuration);
+      } else {
+        const steps = planRef.current.bpms;
+        if (r.stepIndex >= steps.length) {
+          if (s.rampEnd === 'stop') {
+            r.ended = true;
+            r.endAt = r.nextTime;
+            break;
+          }
+          r.stepIndex = steps.length - 1; // hold the last step
+        }
+        bpm = steps[r.stepIndex];
+        interval = 60 / bpm;
       }
 
-      scheduleBeat(beatInMeasure, beatTime, beatBpm, beatIndex);
+      audioEngine.playSample(s.kit, s.accents[r.beatInBar] ?? false, r.nextTime);
+      r.log.push({ time: r.nextTime, bpm, rampTime: r.rampTime, stepIndex: r.stepIndex, barInStep: r.barInStep });
 
-      // Advance step counter if measure completed in stepped mode
-      if (mode === 'stepped' && isAccel && beatInMeasure === currentNum - 1) {
-        currentStepMeasureCountRef.current++;
-        const plan = steppedPlanRef.current || computedSteppedPlanRef.current;
-        const currentStep = plan.steps[currentStepIndexRef.current];
-        if (currentStep && currentStepMeasureCountRef.current >= currentStep.measures) {
-          if (currentStepIndexRef.current < plan.totalSteps - 1) {
-            currentStepIndexRef.current++;
-            currentStepMeasureCountRef.current = 0;
+      r.nextTime += interval;
+      if (s.rampOn) r.rampTime += interval;
+      r.beatInBar += 1;
+      if (r.beatInBar >= s.beatsPerBar) {
+        r.beatInBar = 0;
+        if (s.rampOn && s.rampMode === 'steps') {
+          r.barInStep += 1;
+          if (r.barInStep >= s.barsPerStep) {
+            r.barInStep = 0;
+            r.stepIndex += 1;
           }
         }
       }
-
-      // Calculate interval for the next beat
-      const currentBeatDuration = getBeatDuration(beatBpm);
-      let nextBeatBpm = beatBpm;
-      if (isAccel && mode === 'gradual') {
-        const nextTime = beatTime + currentBeatDuration - sessionStartTimeRef.current;
-        nextBeatBpm = getGradualBpmAtTime(nextTime, initBpm, finBpm, durSecs);
-      } else if (isAccel && mode === 'stepped') {
-        const plan = steppedPlanRef.current || computedSteppedPlanRef.current;
-        const nextStep = plan.steps[currentStepIndexRef.current] || plan.steps[plan.steps.length - 1];
-        nextBeatBpm = nextStep.bpm;
-      } else {
-        nextBeatBpm = initBpm;
-      }
-
-      nextBeatTimeRef.current += getBeatDuration(nextBeatBpm);
-      totalBeatsPlayedRef.current++;
     }
   }, []);
 
-  const runSchedulerRef = useRef<() => void>(runScheduler);
-  runSchedulerRef.current = runScheduler;
+  const finish = useCallback(() => {
+    const r = run.current;
+    clearTimers();
+    r.playing = false;
+    r.done = true;
+    audioEngine.setActiveSession(false);
+    keepScreenOn(false);
+    setPlaying(false);
+  }, []);
 
-  /**
-   * Starts or restarts playback strictly from Beat 1 of measure 1.
-   */
-  const startSchedulerFromBeatOne = useCallback(async () => {
-    if (isStartingRef.current) return;
-    isStartingRef.current = true;
+  /** Mirrors the audio clock into React state, ~10 times a second. */
+  const uiTick = useCallback(() => {
+    const ctx = audioEngine.getContext();
+    const r = run.current;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    while (r.log.length > 1 && r.log[1].time <= now) r.log.shift();
+    const current = r.log[0] && r.log[0].time <= now ? r.log[0] : null;
+    const s = settingsRef.current;
 
-    try {
-      const ok = await audioEngine.initAudio(soundKitRef.current);
-      if (!ok) return;
-
-      const audioCtx = audioEngine.getContext();
-      if (!audioCtx) return;
-
-      clearScheduledTimers();
-
-      isRunningRef.current = true;
-      isPausedRef.current = false;
-      audioEngine.setActiveSession(true);
-
-      steppedPlanRef.current = computedSteppedPlanRef.current;
-      currentStepIndexRef.current = 0;
-      currentStepMeasureCountRef.current = 0;
-
-      sessionStartTimeRef.current = audioCtx.currentTime;
-      totalBeatsPlayedRef.current = 0;
-      nextBeatTimeRef.current = audioCtx.currentTime + 0.04;
-
-      setPlaybackState({
-        isRunning: true,
-        isPaused: false,
-        activeBeat: -1,
-        currentMeasure: 1,
-        currentBpm: initialBpmRef.current,
-        elapsedTime: 0,
-        hasCompleted: false,
-      });
-
-      // Schedule Beat 1 immediately in the same tick instead of waiting 25ms for first interval
-      runSchedulerRef.current();
-
-      schedulerTimerRef.current = window.setInterval(() => {
-        runSchedulerRef.current();
-      }, 25);
-    } finally {
-      isStartingRef.current = false;
+    if (r.ended && now >= r.endAt) {
+      finish();
+      setLive((prev) => ({ ...prev, progress: 1, done: true }));
+      return;
     }
-  }, [clearScheduledTimers]);
+    if (!current) return;
+    const bpm = Math.round(current.bpm);
+    const progress = s.rampOn ? Math.min(1, current.rampTime / Math.max(1e-6, rampTotalRef.current)) : 0;
+    setLive((prev) =>
+      prev.bpm === bpm && Math.abs(prev.progress - progress) < 0.002 && !prev.done
+        ? prev
+        : { bpm, progress, done: false }
+    );
+  }, [finish]);
 
-  const startMetronome = useCallback(() => startSchedulerFromBeatOne(), [startSchedulerFromBeatOne]);
-
-  const pauseMetronome = useCallback(() => {
-    if (!isRunningRef.current || isPausedRef.current) return;
-    isPausedRef.current = true;
-    audioEngine.setActiveSession(false);
-    clearScheduledTimers();
-    setPlaybackState((prev) => ({ ...prev, isPaused: true, activeBeat: -1 }));
-  }, [clearScheduledTimers]);
-
-  // Resume metronome - ALWAYS restarts from Beat 1 of measure 1
-  const resumeMetronome = useCallback(() => startSchedulerFromBeatOne(), [startSchedulerFromBeatOne]);
-
-  const stopMetronome = useCallback(() => {
-    isRunningRef.current = false;
-    isPausedRef.current = false;
-    audioEngine.setActiveSession(false);
-    clearScheduledTimers();
-    setPlaybackState((prev) => ({
-      ...prev,
-      isRunning: false,
-      isPaused: false,
-      activeBeat: -1,
-    }));
-  }, [clearScheduledTimers]);
-
-  const resetMetronome = useCallback(() => {
-    stopMetronome();
-    totalBeatsPlayedRef.current = 0;
-    currentStepIndexRef.current = 0;
-    currentStepMeasureCountRef.current = 0;
-
-    setPlaybackState({
-      isRunning: false,
-      isPaused: false,
-      activeBeat: -1,
-      currentMeasure: 1,
-      currentBpm: initialBpmRef.current,
-      elapsedTime: 0,
-      hasCompleted: false,
-    });
-  }, [stopMetronome]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      audioEngine.setActiveSession(false);
-      clearScheduledTimers();
-    };
-  }, [clearScheduledTimers]);
-
-  return {
-    // Configuration
-    numerator,
-    setNumerator,
-    denominator,
-    setDenominator,
-    beatAccents,
-    toggleBeatAccent,
-    accelerationEnabled,
-    setAccelerationEnabled,
-    accelMode,
-    setAccelMode,
-    initialBpm,
-    handleInitialBpmChange,
-    finalBpm,
-    handleFinalBpmChange,
-    durationSeconds,
-    setDurationSeconds,
-    measuresPerStep,
-    setMeasuresPerStep,
-    stopOnComplete,
-    setStopOnComplete,
-    soundKit,
-    setSoundKit,
-    volume,
-    setVolume,
-    computedSteppedPlan,
-
-    // Playback state and actions
-    playbackState,
-    startMetronome,
-    pauseMetronome,
-    resumeMetronome,
-    resetMetronome,
+  const resetPosition = () => {
+    const r = run.current;
+    r.rampTime = 0;
+    r.stepIndex = 0;
+    r.barInStep = 0;
+    r.ended = false;
+    r.done = false;
   };
+
+  const start = useCallback(async () => {
+    const r = run.current;
+    if (r.starting || r.playing) return;
+    r.starting = true;
+    try {
+      const ok = await audioEngine.initAudio(settingsRef.current.kit);
+      const ctx = audioEngine.getContext();
+      if (!ok || !ctx) return;
+      if (r.done) resetPosition();
+      r.ended = false;
+      r.playing = true;
+      r.beatInBar = 0;
+      r.log = [];
+      r.nextTime = ctx.currentTime + 0.05;
+      audioEngine.setActiveSession(true);
+      keepScreenOn(true);
+      setPlaying(true);
+      setLive((prev) => ({ ...prev, done: false }));
+      tick();
+      r.timer = window.setInterval(tick, TICK_MS);
+      r.uiTimer = window.setInterval(uiTick, UI_MS);
+    } finally {
+      r.starting = false;
+    }
+  }, [tick, uiTick]);
+
+  const pause = useCallback(() => {
+    const r = run.current;
+    if (!r.playing) return;
+    const now = audioEngine.getCurrentTime();
+    clearTimers();
+    r.playing = false;
+    audioEngine.cancelScheduledAfter(now);
+
+    // Resume from the start of the bar that was sounding, at the ramp position of its last beat.
+    let resumeFrom: ScheduledBeat | undefined;
+    for (const beat of r.log) if (beat.time <= now) resumeFrom = beat;
+    resumeFrom ??= r.log[0];
+    if (resumeFrom) {
+      r.rampTime = resumeFrom.rampTime;
+      r.stepIndex = resumeFrom.stepIndex;
+      r.barInStep = resumeFrom.barInStep;
+      const bpm = Math.round(resumeFrom.bpm);
+      setLive((prev) => ({ ...prev, bpm }));
+    }
+    r.ended = false;
+    r.log = [];
+    audioEngine.setActiveSession(false);
+    keepScreenOn(false);
+    setPlaying(false);
+  }, []);
+
+  const toggle = useCallback(() => {
+    if (run.current.playing) pause();
+    else void start();
+  }, [pause, start]);
+
+  /** Back to the start of the ramp. If playing, restarts at once from a downbeat. */
+  const resetRamp = useCallback(() => {
+    const r = run.current;
+    resetPosition();
+    if (r.playing) {
+      const now = audioEngine.getCurrentTime();
+      audioEngine.cancelScheduledAfter(now);
+      r.log = r.log.filter((b) => b.time <= now);
+      r.beatInBar = 0;
+      r.nextTime = now + 0.05;
+      tick();
+    }
+    setLive({ bpm: settingsRef.current.tempo, progress: 0, done: false });
+  }, [tick]);
+
+  // Any change to the ramp (or turning it on/off) starts it over.
+  const s = settings;
+  const rampKey = s.rampOn
+    ? [s.tempo, s.rampTo, s.rampDuration, s.rampMode, s.barsPerStep, s.rampMode === 'steps' ? s.beatsPerBar : 0].join()
+    : 'off';
+  const firstRampKey = useRef(true);
+  useEffect(() => {
+    if (firstRampKey.current) {
+      firstRampKey.current = false;
+      return;
+    }
+    resetRamp();
+  }, [rampKey, resetRamp]);
+
+  // Keep the sound kit's samples decoded and ready.
+  useEffect(() => {
+    audioEngine.preloadRawSamples(settings.kit);
+    if (audioEngine.getContext()) void audioEngine.ensureKitReady(settings.kit);
+  }, [settings.kit]);
+
+  useEffect(
+    () => () => {
+      clearTimers();
+      audioEngine.setActiveSession(false);
+      keepScreenOn(false);
+    },
+    []
+  );
+
+  const preview = useCallback((kit: SoundKit, accent: boolean) => {
+    if (!run.current.playing) void audioEngine.preview(kit, accent);
+  }, []);
+
+  /** Where the ramp stands: not started, running/paused in the middle, or finished. */
+  const rampStarted = settings.rampOn && (playing || live.progress > 0 || live.done);
+
+  return { playing, live, rampTotal, plan, rampStarted, toggle, resetRamp, preview };
 }

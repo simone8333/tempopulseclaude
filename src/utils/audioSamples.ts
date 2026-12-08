@@ -91,39 +91,3 @@ export function getSampleLoadOrder(priorityKit: SoundKit = 'mechanical'): SoundK
   }
   return keys;
 }
-
-export function clampBpm(bpm: number, min: number = 30, max: number = 300): number {
-  if (!Number.isFinite(bpm)) return min;
-  return Math.max(min, Math.min(max, Math.round(bpm)));
-}
-
-/**
- * Calculates averaged BPM from an array of tap timestamps (in milliseconds).
- * Keeps only taps within the last `windowMs` window.
- */
-export function calculateTapTempoBpm(
-  taps: number[],
-  windowMs: number = 3000
-): { bpm: number | null; recentTaps: number[] } {
-  if (taps.length === 0) {
-    return { bpm: null, recentTaps: [] };
-  }
-  const latest = taps[taps.length - 1];
-  const recentTaps = taps.filter((t) => latest - t < windowMs);
-  if (recentTaps.length < 2) {
-    return { bpm: null, recentTaps };
-  }
-
-  let totalInterval = 0;
-  for (let i = 1; i < recentTaps.length; i++) {
-    totalInterval += recentTaps[i] - recentTaps[i - 1];
-  }
-  const avgInterval = totalInterval / (recentTaps.length - 1);
-  if (avgInterval <= 0) {
-    return { bpm: null, recentTaps };
-  }
-  return {
-    bpm: clampBpm(60000 / avgInterval),
-    recentTaps,
-  };
-}
