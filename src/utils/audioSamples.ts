@@ -14,6 +14,17 @@ export const SOUND_VARIANTS: readonly SoundVariant[] = ['normal', 'accent'];
 
 export const SAMPLE_CACHE_VERSION = 'v=7';
 
+/**
+ * Per-sample gain. Measured on the WAV files (energy of the first 100 ms):
+ * on Stick, Clave and Wood the accent was not louder than the normal beat
+ * (+0.1, −0.4 and −1.6 dB), so the normal beat is lowered by 3 dB.
+ */
+export const SAMPLE_GAIN: Partial<Record<SoundKey, number>> = {
+  stick_normal: 0.7,
+  clave_normal: 0.7,
+  woodblock_normal: 0.7,
+};
+
 export const AUDIO_CONTEXT_OPTIONS: AudioContextOptions = {
   latencyHint: 'balanced',
 };

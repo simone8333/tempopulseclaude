@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   AUDIO_CONTEXT_OPTIONS,
   SAFETY_LIMITER_CONFIG,
+  SAMPLE_GAIN,
   SOUND_KITS,
   SOUND_VARIANTS,
   ensurePlaybackAudioSession,
@@ -67,6 +68,34 @@ test('ensurePlaybackAudioSession sets playback when supported and fails safely o
     },
   };
   assert.equal(ensurePlaybackAudioSession(throwingNav), false);
+});
+
+/** Energy (dB) of the first 100 ms of a 16-bit WAV, channels averaged. */
+function attackEnergyDb(file: string): number {
+  const buf = fs.readFileSync(file);
+  const channels = buf.readUInt16LE(22);
+  const rate = buf.readUInt32LE(24);
+  const frames = Math.min(Math.floor(rate * 0.1), Math.floor((buf.length - 44) / (2 * channels)));
+  let sum = 0;
+  for (let f = 0; f < frames; f++) {
+    let v = 0;
+    for (let c = 0; c < channels; c++) v += buf.readInt16LE(44 + 2 * (f * channels + c)) / 32768;
+    v /= channels;
+    sum += v * v;
+  }
+  return 10 * Math.log10(sum + 1e-12);
+}
+
+test('after SAMPLE_GAIN, every accent is at least 1 dB louder than its normal beat', () => {
+  const soundsDir = path.resolve(process.cwd(), 'public/sounds');
+  for (const kit of SOUND_KITS) {
+    const db = (variant: 'normal' | 'accent') => {
+      const key = getSoundKey(kit, variant === 'accent');
+      return attackEnergyDb(path.join(soundsDir, `${key}.wav`)) + 20 * Math.log10(SAMPLE_GAIN[key] ?? 1);
+    };
+    const diff = db('accent') - db('normal');
+    assert.ok(diff >= 1, `${kit}: accent only ${diff.toFixed(1)} dB above normal`);
+  }
 });
 
 test('all shipped WAV samples are 16-bit 48kHz PCM with >= 2.4 dB headroom', () => {

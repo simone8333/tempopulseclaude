@@ -20,11 +20,15 @@
  * - Slices raw buffers before decodeAudioData so re-decoding after context recovery never fails.
  * - Deduplicates in-flight context creation, fetches, and decodes across rapid interactions.
  * - Recovers seamlessly across iOS interruptions, route changes, lock screen, tab switching, and bfcache restores.
+ * - Recreates the AudioContext on the next Play after the app was in the background: on iOS home-screen
+ *   apps a resumed context can stay silent (WebKit bug 291892), a fresh one does not.
+ * - Keeps track of scheduled clicks so Pause silences the ones already queued.
  */
 
 import {
   AUDIO_CONTEXT_OPTIONS,
   SAFETY_LIMITER_CONFIG,
+  SAMPLE_GAIN,
   SOUND_KITS,
   SoundKit,
   SoundKey,
@@ -54,7 +58,12 @@ export class MetronomeAudioEngine {
   private activeSessionRequested = false;
 
   private isMuted = false;
-  private volume = 0.85;
+  private volume = 1;
+
+  /** Clicks queued on the audio clock and not yet finished. */
+  private scheduled = new Set<{ source: AudioBufferSourceNode; startAt: number }>();
+  /** The page went to the background since the context was last (re)started. */
+  private wasHidden = false;
 
   /**
    * Pre-fetches raw WAV bytes without requiring an AudioContext.
@@ -130,6 +139,12 @@ export class MetronomeAudioEngine {
 
   private async performInit(priorityKit: SoundKit): Promise<boolean> {
     ensurePlaybackAudioSession();
+
+    // Called from a user gesture: after a trip to the background, start from a fresh context.
+    if (this.ctx && this.wasHidden && !this.activeSessionRequested) {
+      await this.resetContext();
+    }
+    this.wasHidden = false;
 
     if (!this.ctx) {
       const AudioCtx =
@@ -242,7 +257,13 @@ export class MetronomeAudioEngine {
       }
     };
 
-    document.addEventListener('visibilitychange', handleReturnToForeground);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        this.wasHidden = true;
+      } else {
+        handleReturnToForeground();
+      }
+    });
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
         handleReturnToForeground();
@@ -611,17 +632,62 @@ export class MetronomeAudioEngine {
 
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.masterGain);
+
+    const gain = SAMPLE_GAIN[key] ?? 1;
+    let trim: GainNode | null = null;
+    if (gain !== 1) {
+      trim = this.ctx.createGain();
+      trim.gain.value = gain;
+      source.connect(trim);
+      trim.connect(this.masterGain);
+    } else {
+      source.connect(this.masterGain);
+    }
+
+    const safeTime = Math.max(time, this.ctx.currentTime);
+    const entry = { source, startAt: safeTime };
+    this.scheduled.add(entry);
     source.onended = () => {
+      this.scheduled.delete(entry);
       try {
         source.disconnect();
+        trim?.disconnect();
       } catch {
         // Ignore cleanup errors
       }
     };
-
-    const safeTime = Math.max(time, this.ctx.currentTime);
     source.start(safeTime);
+  }
+
+  /** Silences every click scheduled to start after `time` (used by Pause and Reset). */
+  public cancelScheduledAfter(time: number): void {
+    for (const entry of this.scheduled) {
+      if (entry.startAt > time) {
+        try {
+          entry.source.stop();
+        } catch {
+          // Already stopped
+        }
+        this.scheduled.delete(entry);
+      }
+    }
+  }
+
+  /** Drops the current AudioContext; the next initAudio() builds a new one. Raw WAV bytes are kept. */
+  private async resetContext(): Promise<void> {
+    const old = this.ctx;
+    this.ctx = null;
+    this.masterGain = null;
+    this.safetyLimiter = null;
+    this.wavBuffers = {};
+    this.fallbackBuffers = {};
+    this.decodePromises.clear();
+    this.scheduled.clear();
+    this.hasUnlockedHardware = false;
+    if (old) {
+      old.onstatechange = null;
+      await old.close().catch(() => {});
+    }
   }
 
   /**
