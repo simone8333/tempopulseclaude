@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { clampBpm } from '../utils/ramp';
 import { PauseIcon, PlayIcon } from './icons';
 
-const TICKS = 48;
+const TICKS = 24;
 /** One full turn of the ring changes the tempo by this many BPM. */
 const BPM_PER_TURN = 60;
 
@@ -111,7 +111,7 @@ export function Dial({
       />
       <div ref={ringRef} className="dial-ring" aria-hidden="true">
         {Array.from({ length: TICKS }, (_, i) => (
-          <span key={i} className={i % 12 === 0 ? 'tick major' : 'tick'} style={{ transform: `rotate(${(i * 360) / TICKS}deg)` }} />
+          <span key={i} className={i % 6 === 0 ? 'tick major' : 'tick'} style={{ transform: `rotate(${(i * 360) / TICKS}deg)` }} />
         ))}
         <span className="dial-dot" />
       </div>

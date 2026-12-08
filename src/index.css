@@ -2,34 +2,49 @@
 
 /* ==========================================================================
    TempoPulse — washi paper, sumi ink, one moss green.
-   Hierarchy comes from size and space, not from boxes, borders or bold type.
+
+   One typeface (M PLUS 1, Japanese, true tabular figures) on a small scale:
+     display  — the tempo, light 300
+     value    — numbers and options, 400
+     body     — labels, 400
+     caption  — small uppercase captions, 500
+   Hierarchy: the tempo is the information, the moss Play disc is the action;
+   everything else is hairline and soft ink, separated by space, not by boxes.
    ========================================================================== */
 
 :root {
-  --paper: #f4f1e9;
-  --paper-2: #e9e4d8;
-  --ink: #24221e;
-  --ink-2: #6e685d;
-  --ink-3: #aaa396;
-  --line: #dcd5c7;
-  --moss: #2f6a4c;
-  --moss-2: #bccfc1;
-  --on-moss: #f7f4ec;
+  --paper: #f3f0e7;
+  --paper-2: #e8e3d6;
+  --ink: #272520;
+  --ink-2: #6c665b;
+  --ink-3: #a29b8d;
+  --line: #d8d1c3;
+  --moss: #3b6a51;
+  --moss-2: #c4d2c7;
+  --on-moss: #f6f3ea;
+
+  --font: 'M PLUS 1', system-ui, sans-serif;
+  --t-display: clamp(4.25rem, min(21vw, 11dvh), 6.25rem);
+  --t-value: 1.15rem;
+  --t-body: 0.95rem;
+  --t-cap: 0.7rem;
+  --gap: clamp(1rem, 3.2dvh, 2.25rem);
+  --hit: 2.75rem;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   /* Night practice room: sumi paper, warm ink, lifted moss. */
   :root {
-    --paper: #151513;
-    --paper-2: #23221f;
+    --paper: #161614;
+    --paper-2: #24231f;
     --ink: #ebe5d8;
-    --ink-2: #9a9385;
-    --ink-3: #5d584f;
-    --line: #302e2a;
-    --moss: #82b394;
+    --ink-2: #9b9486;
+    --ink-3: #5f5a51;
+    --line: #312f2a;
+    --moss: #86b597;
     --moss-2: #34493c;
-    --on-moss: #121311;
+    --on-moss: #131412;
     color-scheme: dark;
   }
 }
@@ -48,7 +63,7 @@ body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
-  font-family: 'Zen Maru Gothic', ui-rounded, system-ui, sans-serif;
+  font-family: var(--font);
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
@@ -71,59 +86,94 @@ button {
   outline-offset: 2px;
 }
 
+.cap {
+  font-size: var(--t-cap);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
 /* ---------- Layout: one fixed screen ---------- */
 
 .app {
   height: 100vh;
   height: 100dvh;
-  max-width: 30rem;
+  max-width: 28rem;
   margin: 0 auto;
   box-sizing: border-box;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'panel' 'dial' 'bar';
-  gap: clamp(0.5rem, 2.4dvh, 1.75rem);
-  padding: max(0.6rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
-    max(1rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  grid-template-areas: 'kits' 'main' 'bar';
+  padding: max(0.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
 }
 
-.panel {
-  grid-area: panel;
+.kits {
+  grid-area: kits;
+}
+
+/* Tempo above, dial below, centred together with the same gap. */
+.main {
+  grid-area: main;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0.3rem, 1.6dvh, 1.1rem);
-  min-width: 0;
+  justify-content: center;
+  gap: var(--gap);
+}
+
+.display {
+  flex: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.75rem, 2.2dvh, 1.4rem);
 }
 
 .dial-area {
-  grid-area: dial;
+  /* As tall as the dial wants to be (80% of the column, max 19rem); shrinks on short screens. */
+  flex: 0 1 min(calc((min(100vw, 28rem) - 3rem) * 0.8), 19rem);
+  min-height: 7rem;
+  width: 100%;
   container-type: size;
   display: grid;
   place-items: center;
-  min-height: 0;
 }
 
 .bar {
   grid-area: bar;
   justify-self: center;
-  width: min(100%, 21rem);
+  width: min(100%, 19.5rem);
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
+/* Landscape: the dial takes the left half, everything else the right. */
 @media (orientation: landscape) {
   .app {
-    max-width: 62rem;
+    max-width: 60rem;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-areas: 'dial panel' 'dial bar';
-    column-gap: clamp(1rem, 6vw, 4.5rem);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'dial kits' 'dial display' 'dial bar';
+    column-gap: clamp(1.5rem, 6vw, 5rem);
   }
 
-  .panel {
+  .main {
+    display: contents;
+  }
+
+  .display {
+    grid-area: display;
     align-self: center;
+  }
+
+  .dial-area {
+    grid-area: dial;
+    height: 100%;
   }
 }
 
@@ -132,15 +182,14 @@ button {
 .kits {
   display: flex;
   justify-content: center;
-  gap: clamp(0.5rem, 3.6vw, 1.5rem);
-  font-size: 0.95rem;
-  letter-spacing: 0.02em;
+  gap: clamp(0.9rem, 4.2vw, 1.6rem);
+  font-size: var(--t-body);
 }
 
 .kit {
   position: relative;
-  min-height: 2.75rem;
-  padding: 0 0.15rem;
+  min-height: var(--hit);
+  padding: 0;
   border: 0;
   background: none;
   color: var(--ink-3);
@@ -155,7 +204,7 @@ button {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: 0.3rem;
+  bottom: 0.35rem;
   width: 4px;
   height: 4px;
   margin-left: -2px;
@@ -165,33 +214,42 @@ button {
 
 /* ---------- Tempo ---------- */
 
+/* The number sits on the centre axis; "♩ =" hangs to its left without pushing it. */
 .tempo {
-  display: flex;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.4rem;
-  line-height: 1;
+  column-gap: calc(var(--t-display) * 0.14);
   color: var(--ink);
 }
 
+.tempo-unit {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ink-3);
+}
+
 .tempo-note {
-  width: 0.85rem;
-  height: 1.2rem;
+  width: calc(var(--t-display) * 0.17);
+  height: calc(var(--t-display) * 0.26);
   color: var(--ink-2);
 }
 
 .tempo-eq {
-  color: var(--ink-3);
-  font-size: 1.3rem;
-  margin-right: 0.2rem;
+  font-size: calc(var(--t-display) * 0.26);
+  font-weight: 300;
+  line-height: 1;
 }
 
 .tempo-value {
+  font-size: var(--t-display);
   font-weight: 300;
-  font-size: clamp(3.4rem, min(23vw, 13dvh), 7.5rem);
-  letter-spacing: -0.03em;
+  line-height: 1;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  min-width: 2.2ch;
-  text-align: left;
 }
 
 /* ---------- Accents: tall = accent, short = normal ---------- */
@@ -199,17 +257,16 @@ button {
 .beats {
   display: flex;
   justify-content: center;
-  gap: clamp(0.35rem, 2.6vw, 0.75rem);
-  width: min(100%, 19rem);
-  height: clamp(1.9rem, 6dvh, 3rem);
+  gap: clamp(0.4rem, 2.4vw, 0.65rem);
+  width: min(100%, 17rem);
+  height: var(--hit);
 }
 
 .beat {
-  flex: 1 1 0;
-  max-width: 1.9rem;
-  min-width: 0.4rem;
+  flex: 0 1 1.3rem;
+  min-width: 0.45rem;
   height: 100%;
-  padding: 0;
+  padding: 0.55rem 0 0;
   border: 0;
   background: none;
   display: flex;
@@ -219,8 +276,8 @@ button {
 .beat span {
   display: block;
   width: 100%;
-  height: 40%;
-  border-radius: 0.4rem;
+  height: 42%;
+  border-radius: 0.3rem;
   background: var(--moss-2);
   transition: height 0.18s ease, background-color 0.18s;
 }
@@ -230,70 +287,101 @@ button {
   background: var(--moss);
 }
 
-/* ---------- Ramp line ---------- */
+/* ---------- Ramp: START · time left · END over the 30–300 bar ---------- */
 
 .ramp {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  width: min(100%, 21rem);
+  width: min(100%, 19.5rem);
+  margin-right: -2.75rem; /* keep the bar centred under the tempo; the reset sits outside */
 }
 
 .ramp-open {
   flex: 1;
   min-width: 0;
-  min-height: 2.75rem;
-  display: grid;
-  grid-template-columns: auto minmax(2rem, 1fr) auto;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.3rem 0;
   border: 0;
   background: none;
-  color: var(--ink-2);
-  font-size: 0.95rem;
   font-variant-numeric: tabular-nums;
 }
 
-.ramp-range {
+.ramp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--t-body);
+}
+
+.ramp-val {
   color: var(--ink);
 }
 
-.ramp-arrow {
-  margin: 0 0.35em;
+.ramp-time {
   color: var(--ink-3);
-}
-
-.ramp-track {
-  height: 2px;
-  border-radius: 2px;
-  background: var(--line);
-  overflow: hidden;
-}
-
-.ramp-track span {
-  display: block;
-  height: 100%;
-  background: var(--moss);
-  transform-origin: left;
-  transition: transform 0.1s linear;
+  font-size: 0.8rem;
 }
 
 .ramp-reset:disabled {
   visibility: hidden;
 }
 
+.range {
+  position: relative;
+  height: 12px;
+  display: flex;
+  align-items: center;
+}
+
+.range-track {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.range-seg {
+  position: absolute;
+  top: -1px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--moss);
+  transition: left 0.15s, width 0.15s;
+}
+
+.range-ball {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2.5px var(--paper);
+  transition: left 0.12s linear;
+}
+
 /* ---------- Dial ---------- */
 
 .dial {
   position: relative;
-  width: min(100cqw, 100cqh, 23rem);
+  width: min(80cqw, 100cqh, 19rem);
   aspect-ratio: 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
   touch-action: none;
   cursor: grab;
+}
+
+@media (orientation: landscape) {
+  .dial {
+    width: min(86cqw, 90cqh, 22rem);
+  }
 }
 
 .dial::before {
@@ -312,7 +400,7 @@ button {
 
 .dial-ring {
   position: absolute;
-  inset: 5%;
+  inset: 4%;
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;
@@ -330,20 +418,20 @@ button {
   left: 50%;
   top: 0;
   width: 1px;
-  height: 2.6%;
+  height: 3%;
   transform: translateX(-50%);
   background: var(--ink-3);
 }
 
 .tick.major::before {
-  height: 5%;
+  height: 6%;
   background: var(--ink-2);
 }
 
 .dial-dot {
   position: absolute;
   left: 50%;
-  top: 7.5%;
+  top: 9%;
   width: 6px;
   height: 6px;
   margin-left: -3px;
@@ -362,7 +450,7 @@ button {
 .play {
   position: relative;
   z-index: 1;
-  width: 40%;
+  width: 35%;
   aspect-ratio: 1;
   border: 0;
   border-radius: 50%;
@@ -390,7 +478,7 @@ button {
 
 .pill,
 .round {
-  height: 2.75rem;
+  height: var(--hit);
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
@@ -398,15 +486,15 @@ button {
 }
 
 .pill {
-  min-width: 4.75rem;
+  min-width: 4.5rem;
   padding: 0 1rem;
   border-radius: 999px;
-  font-size: 1rem;
+  font-size: var(--t-body);
   font-variant-numeric: tabular-nums;
 }
 
 .round {
-  width: 2.75rem;
+  width: var(--hit);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -414,8 +502,8 @@ button {
 }
 
 .round svg {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.3rem;
+  height: 1.3rem;
 }
 
 .round[aria-pressed='true'] {
@@ -429,9 +517,9 @@ button {
 }
 
 .tap {
-  letter-spacing: 0.14em;
-  font-size: 0.9rem;
+  font-size: 0.78rem;
   font-weight: 500;
+  letter-spacing: 0.16em;
 }
 
 .tap[data-flash='true'] {
@@ -446,8 +534,8 @@ button {
 }
 
 .icon-btn {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--hit);
+  height: var(--hit);
   flex: none;
   padding: 0;
   border: 0;
@@ -459,15 +547,15 @@ button {
 }
 
 .icon-btn svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.2rem;
+  height: 1.2rem;
 }
 
 /* ---------- Sheets ---------- */
 
 .sheet {
   width: 100%;
-  max-width: 30rem;
+  max-width: 28rem;
   max-height: calc(100dvh - 0.5rem);
   margin: auto auto 0;
   padding: 0;
@@ -496,24 +584,24 @@ button {
 }
 
 .sheet-inner {
-  padding: 0.75rem 1.25rem max(1rem, env(safe-area-inset-bottom));
+  padding: 0.5rem 1.5rem max(1rem, env(safe-area-inset-bottom));
 }
 
 .sheet-head {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-height: 3rem;
+  min-height: 3.25rem;
 }
 
 .sheet-title {
   flex: 1;
-  font-size: 1.1rem;
-  font-weight: 500;
+  font-size: var(--t-value);
+  font-weight: 400;
 }
 
 .ts-title {
-  font-size: 1.75rem;
+  font-size: 1.9rem;
   font-weight: 300;
   font-variant-numeric: tabular-nums;
 }
@@ -526,25 +614,71 @@ button {
   opacity: 0.45;
 }
 
-.row {
+/* A block: caption + value on one line, controls below. */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 1rem 0 1.1rem;
+  border-top: 1px solid var(--line);
+}
+
+.block-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.cap b {
+  margin-left: 0.4rem;
+  font-size: var(--t-value);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.block-value {
+  font-size: var(--t-value);
+  font-variant-numeric: tabular-nums;
+}
+
+.block-value small {
+  font-size: var(--t-body);
+  color: var(--ink-2);
+}
+
+.slider-row {
   display: grid;
-  grid-template-columns: 5.25rem minmax(0, 1fr) auto;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
   align-items: center;
   gap: 0.75rem;
-  min-height: 3.4rem;
+}
+
+/* A row: caption on the left, control on the right. */
+.row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.6rem;
   border-top: 1px solid var(--line);
 }
 
 .row-label {
+  font-size: var(--t-cap);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--ink-2);
-  font-size: 0.95rem;
 }
 
 .row-extra {
   min-width: 3rem;
   text-align: right;
   color: var(--ink-2);
-  font-size: 0.9rem;
+  font-size: var(--t-body);
   font-variant-numeric: tabular-nums;
 }
 
@@ -567,8 +701,8 @@ button {
 }
 
 .step-btn svg {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
 .step-btn:active {
@@ -581,9 +715,10 @@ button {
 }
 
 .step-value {
-  min-width: 4.6rem;
+  min-width: 4.25rem;
   text-align: center;
-  font-size: 1.25rem;
+  font-size: 1.3rem;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
 }
 
@@ -603,18 +738,53 @@ button {
 }
 
 .seg button {
-  padding: 0.5rem 0.95rem;
+  min-width: 5rem;
+  padding: 0.5rem 1rem;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-2);
-  font-size: 0.95rem;
+  font-size: var(--t-body);
 }
 
 .seg button[aria-checked='true'] {
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.1);
+}
+
+/* Preset chips: 1m 2m 3m 5m, and −1 1 2 4 8 +1 */
+.chips {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.chips button {
+  flex: 1;
+  min-width: 0;
+  height: 2.6rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: transparent;
+  font-size: var(--t-body);
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.chips button:active {
+  background: var(--paper-2);
+}
+
+.chips button[aria-pressed='true'] {
+  background: var(--moss);
+  border-color: var(--moss);
+  color: var(--on-moss);
+}
+
+.chips button:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .switch {
@@ -652,7 +822,7 @@ button {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 2.6rem;
+  height: 2.4rem;
   margin: 0;
   background: transparent;
 }
@@ -665,9 +835,9 @@ button {
 
 .slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 1.4rem;
-  height: 1.4rem;
-  margin-top: calc((3px - 1.4rem) / 2);
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: calc((3px - 1.35rem) / 2);
   border: 1.5px solid var(--moss);
   border-radius: 50%;
   background: var(--paper);
@@ -685,21 +855,26 @@ button {
 }
 
 .slider::-moz-range-thumb {
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 1.35rem;
+  height: 1.35rem;
   border: 1.5px solid var(--moss);
   border-radius: 50%;
   background: var(--paper);
 }
 
-/* Short landscape screens (phones on their side): tighter sheet rows. */
+/* Short landscape screens (phones on their side): tighter sheet. */
 @media (orientation: landscape) and (max-height: 500px) {
   .row {
-    min-height: 2.9rem;
+    min-height: 3rem;
+  }
+
+  .block {
+    padding: 0.7rem 0 0.8rem;
+    gap: 0.5rem;
   }
 
   .sheet-head {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
 }
 
@@ -709,7 +884,8 @@ button {
   }
 
   .beat span,
-  .ramp-track span {
+  .range-ball,
+  .range-seg {
     transition: none;
   }
 }
