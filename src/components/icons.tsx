@@ -26,6 +26,12 @@ export const PauseIcon = ({ className }: IconProps) => (
   </svg>
 );
 
+export const StopIcon = ({ className }: IconProps) => (
+  <svg {...base} className={className} strokeWidth={0} fill="currentColor">
+    <rect x="6" y="6" width="12" height="12" rx="2" />
+  </svg>
+);
+
 export const ResetIcon = ({ className }: IconProps) => (
   <svg {...base} className={className}>
     <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" />

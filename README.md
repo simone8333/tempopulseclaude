@@ -22,6 +22,21 @@ static host provides.
 On the phone, open the link and add it to the home screen: it then starts like an app and works
 without a connection.
 
+## Controls
+
+Each control has one meaning, with or without a ramp.
+
+- **Big number**: the tempo you hear, or the one you will hear when you press Play.
+- **Dial**: faster or slower. With a ramp it moves the whole ramp, start and end together, also
+  while playing: the ramp goes on from where it is.
+- **Centre button**: Play and Stop. With a ramp it pauses instead, and Play resumes from the bar
+  where you paused.
+- **Bottom right**: TAP without a ramp. With a ramp, Restart: back to the start of the ramp.
+  To start a ramp from a tapped tempo, tap first, then turn the ramp on.
+- **Ramp strip**: opens the ramp settings (start, end, duration, gradual or steps, hold or stop).
+
+Nothing moves with the beat: a metronome is for the ears.
+
 ## How it works
 
 - **Timing.** Clicks are queued on the Web Audio clock 200 ms ahead, with sample-accurate start

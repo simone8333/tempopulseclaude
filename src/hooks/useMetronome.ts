@@ -13,6 +13,8 @@ const UI_MS = 100;
 interface ScheduledBeat {
   time: number;
   bpm: number;
+  /** START when the beat was queued: if the dial moves the ramp, the display shifts by the difference. */
+  from: number;
   rampTime: number;
   stepIndex: number;
   barInStep: number;
@@ -35,10 +37,25 @@ export function useMetronome(settings: Settings) {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
+  const [playing, setPlaying] = useState(false);
+  const [live, setLive] = useState<LiveState>({ bpm: settings.tempo, progress: 0, done: false });
+
+  // Steps: the step count is fitted to the duration while the ramp is idle. Once it runs, the
+  // dial only shifts every step by the same BPM, so the ramp keeps its shape.
+  const fitFrom = useRef(settings.tempo);
+  if (!playing && live.progress === 0) fitFrom.current = settings.tempo;
+  const fit = fitFrom.current;
   const plan = useMemo(
     () =>
-      computeStepPlan(settings.tempo, settings.rampTo, settings.beatsPerBar, settings.barsPerStep, settings.rampDuration),
-    [settings.tempo, settings.rampTo, settings.beatsPerBar, settings.barsPerStep, settings.rampDuration]
+      computeStepPlan(
+        settings.tempo,
+        settings.rampTo,
+        settings.beatsPerBar,
+        settings.barsPerStep,
+        settings.rampDuration,
+        fit
+      ),
+    [settings.tempo, settings.rampTo, settings.beatsPerBar, settings.barsPerStep, settings.rampDuration, fit]
   );
   const planRef = useRef(plan);
   planRef.current = plan;
@@ -46,9 +63,6 @@ export function useMetronome(settings: Settings) {
   const rampTotal = settings.rampMode === 'steps' ? plan.totalSeconds : settings.rampDuration;
   const rampTotalRef = useRef(rampTotal);
   rampTotalRef.current = rampTotal;
-
-  const [playing, setPlaying] = useState(false);
-  const [live, setLive] = useState<LiveState>({ bpm: settings.tempo, progress: 0, done: false });
 
   const run = useRef({
     playing: false,
@@ -115,7 +129,14 @@ export function useMetronome(settings: Settings) {
       }
 
       audioEngine.playSample(s.kit, s.accents[r.beatInBar] ?? false, r.nextTime);
-      r.log.push({ time: r.nextTime, bpm, rampTime: r.rampTime, stepIndex: r.stepIndex, barInStep: r.barInStep });
+      r.log.push({
+        time: r.nextTime,
+        bpm,
+        from: s.tempo,
+        rampTime: r.rampTime,
+        stepIndex: r.stepIndex,
+        barInStep: r.barInStep,
+      });
 
       r.nextTime += interval;
       if (s.rampOn) r.rampTime += interval;
@@ -154,12 +175,15 @@ export function useMetronome(settings: Settings) {
     const s = settingsRef.current;
 
     if (r.ended && now >= r.endAt) {
+      // Ramp over with "Stop": back to the start, ready for the next Play.
       finish();
-      setLive((prev) => ({ ...prev, progress: 1, done: true }));
+      resetPosition();
+      r.done = true;
+      setLive({ bpm: s.tempo, progress: 0, done: true });
       return;
     }
     if (!current) return;
-    const bpm = Math.round(current.bpm);
+    const bpm = Math.round(current.bpm + s.tempo - current.from);
     const progress = s.rampOn ? Math.min(1, current.rampTime / Math.max(1e-6, rampTotalRef.current)) : 0;
     setLive((prev) =>
       prev.bpm === bpm && Math.abs(prev.progress - progress) < 0.002 && !prev.done
@@ -219,7 +243,7 @@ export function useMetronome(settings: Settings) {
       r.rampTime = resumeFrom.rampTime;
       r.stepIndex = resumeFrom.stepIndex;
       r.barInStep = resumeFrom.barInStep;
-      const bpm = Math.round(resumeFrom.bpm);
+      const bpm = Math.round(resumeFrom.bpm + settingsRef.current.tempo - resumeFrom.from);
       setLive((prev) => ({ ...prev, bpm }));
     }
     r.ended = false;
@@ -249,10 +273,21 @@ export function useMetronome(settings: Settings) {
     setLive({ bpm: settingsRef.current.tempo, progress: 0, done: false });
   }, [tick]);
 
-  // Any change to the ramp (or turning it on/off) starts it over.
+  // The dial moves the whole ramp (START and END together): the ramp goes on from where it is,
+  // the tempo just shifts. While playing, the UI tick shows it; when stopped, shift it here.
+  const prevTempo = useRef(settings.tempo);
+  useEffect(() => {
+    const delta = settings.tempo - prevTempo.current;
+    prevTempo.current = settings.tempo;
+    if (delta !== 0 && settings.rampOn && !run.current.playing) {
+      setLive((prev) => ({ ...prev, bpm: prev.bpm + delta }));
+    }
+  }, [settings.tempo, settings.rampOn]);
+
+  // Changing the ramp itself (its width, time, mode…) or turning it on/off starts it over.
   const s = settings;
   const rampKey = s.rampOn
-    ? [s.tempo, s.rampTo, s.rampDuration, s.rampMode, s.barsPerStep, s.rampMode === 'steps' ? s.beatsPerBar : 0].join()
+    ? [s.rampTo - s.tempo, s.rampDuration, s.rampMode, s.barsPerStep, s.rampMode === 'steps' ? s.beatsPerBar : 0].join()
     : 'off';
   const firstRampKey = useRef(true);
   useEffect(() => {

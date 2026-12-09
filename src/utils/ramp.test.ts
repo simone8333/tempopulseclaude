@@ -125,3 +125,12 @@ test('tap tempo averages taps inside a 3 s window', () => {
   assert.equal(steady.bpm, 120);
   assert.deepEqual(steady.recentTaps, [4000, 4500, 5000]);
 });
+
+test('steps: a shifted ramp keeps its step count and shifts every step by the same BPM', () => {
+  const base = computeStepPlan(100, 140, 4, 4, 180);
+  const moved = computeStepPlan(113, 153, 4, 4, 180, 100);
+  assert.equal(moved.bpms.length, base.bpms.length);
+  assert.deepEqual(moved.bpms, base.bpms.map((b) => b + 13));
+  // Re-fitted from scratch, faster bars would need more steps to fill the same time.
+  assert.ok(computeStepPlan(113, 153, 4, 4, 180).bpms.length >= base.bpms.length);
+});

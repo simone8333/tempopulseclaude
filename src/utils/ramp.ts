@@ -79,7 +79,12 @@ export function computeStepPlan(
   to: number,
   beatsPerBar: number,
   barsPerStep: number,
-  durationSec: number
+  durationSec: number,
+  /**
+   * Fit the number of steps as if the ramp started here (same width). A running ramp keeps its
+   * step count when the dial moves it: every step just shifts by the same BPM.
+   */
+  fitFrom: number = from
 ): StepPlan {
   const start = Math.round(from);
   const end = Math.round(to);
@@ -98,6 +103,12 @@ export function computeStepPlan(
     const totalSeconds = stepSeconds.reduce((a, b) => a + b, 0);
     return { bpms, stepSeconds, totalSeconds, increment: (end - start) / (steps - 1) };
   };
+
+  if (Math.round(fitFrom) !== start) {
+    const shift = Math.round(fitFrom) - start;
+    const fitted = computeStepPlan(start + shift, end + shift, beatsPerBar, barsPerStep, durationSec);
+    return build(fitted.bpms.length);
+  }
 
   // More steps always means more time, so walk up until we pass the target.
   const maxSteps = end - start + 1; // at least 1 BPM per step

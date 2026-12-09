@@ -63,6 +63,21 @@ export function normalizeSettings(input: Partial<Settings>): Settings {
   };
 }
 
+export type SettingsPatch = Partial<Settings> | ((s: Settings) => Partial<Settings>);
+
+/**
+ * Applies a change. Turning the ramp on when there is nothing to ramp (END at or below START,
+ * e.g. after tapping a faster tempo) gives it the default width instead of a flat line.
+ */
+export function applySettingsPatch(prev: Settings, patch: SettingsPatch): Settings {
+  const p = typeof patch === 'function' ? patch(prev) : patch;
+  const next = normalizeSettings({ ...prev, ...p });
+  if (!prev.rampOn && next.rampOn && p.rampTo === undefined && next.rampTo <= next.tempo) {
+    return { ...next, rampTo: clampBpm(next.tempo + DEFAULT_SETTINGS.rampTo - DEFAULT_SETTINGS.tempo) };
+  }
+  return next;
+}
+
 function load(): Settings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -85,8 +100,8 @@ export function useSettings() {
     }
   }, [settings]);
 
-  const update = useCallback((patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) => {
-    setSettings((prev) => normalizeSettings({ ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }));
+  const update = useCallback((patch: SettingsPatch) => {
+    setSettings((prev) => applySettingsPatch(prev, patch));
   }, []);
 
   return [settings, update] as const;
