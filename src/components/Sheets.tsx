@@ -24,11 +24,13 @@ export function TimeSignatureSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      label="Time signature"
       title={
-        <span className="ts-title">
-          {settings.beatsPerBar}/{settings.noteValue}
-        </span>
+        <>
+          <span className="visually-hidden">Time signature </span>
+          <span className="ts-title">
+            {settings.beatsPerBar}/{settings.noteValue}
+          </span>
+        </>
       }
     >
       <Stepper
@@ -126,7 +128,6 @@ export function RampSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      label="Ramp"
       title="Ramp"
       aside={<Switch label="Ramp" on={settings.rampOn} onChange={(rampOn) => update({ rampOn })} />}
     >

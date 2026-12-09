@@ -1,46 +1,134 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { CloseIcon, MinusIcon, PlusIcon } from './icons';
 
-/** Bottom sheet built on the native <dialog>: Esc, backdrop tap and the × close it. */
+// Exit transitions for top-layer elements (Modern Web Guidance: animate-to-from-top-layer).
+// Chromium animates the exit with `overlay` + discrete `display`; Safari and Firefox need the
+// data-closing fallback, which keeps the dialog open until its transition has finished.
+let displayTransition: boolean | undefined;
+function canTransitionDisplay() {
+  if (displayTransition !== undefined) return displayTransition;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) return false;
+  // Firefox parses allow-discrete without transitioning display (bug 1882408): probe it.
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  displayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return displayTransition;
+}
+
+const supportsTopLayerExit = () => Boolean(window.CSS?.supports?.('overlay', 'auto')) && canTransitionDisplay();
+
+async function closeTopLayer(dialog: HTMLDialogElement) {
+  if (!dialog.open) return;
+  if (!supportsTopLayerExit()) {
+    dialog.setAttribute('data-closing', '');
+    const animations = dialog.getAnimations({ subtree: true });
+    if (animations.length > 0) {
+      await Promise.race([
+        Promise.allSettled(animations.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 2000)),
+      ]);
+    }
+    if (!dialog.hasAttribute('data-closing')) return; // opened again meanwhile
+    dialog.removeAttribute('data-closing');
+  }
+  dialog.close();
+}
+
+/**
+ * Bottom sheet on the native modal <dialog>. It closes with the ×, Esc, the back gesture and a
+ * tap outside (closedby="any", with a fallback where that is missing), always with its transition.
+ */
 export function Sheet({
   open,
   onClose,
-  label,
   title,
   aside,
   children,
 }: {
   open: boolean;
   onClose: () => void;
-  label: string;
+  /** The sheet's heading; it also names the dialog. */
   title: React.ReactNode;
   aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
+    if (open) {
+      dialog.removeAttribute('data-closing'); // reopened while closing
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      void closeTopLayer(dialog);
+    }
   }, [open]);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    // Esc, back gesture and light dismiss are close requests: give them the exit transition too.
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      void closeTopLayer(dialog);
+    };
+    dialog.addEventListener('cancel', onCancel);
+
+    // Light dismiss where <dialog closedby> is missing (Safari): press and release outside,
+    // tested on the pointer position so a drag that ends on the backdrop does not close it.
+    let removeFallback = () => {};
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e: PointerEvent) => {
+        const r = dialog.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      let pressedOutside = false;
+      const down = (e: PointerEvent) => {
+        pressedOutside = outside(e);
+      };
+      const up = (e: PointerEvent) => {
+        if (pressedOutside && outside(e)) void closeTopLayer(dialog);
+        pressedOutside = false;
+      };
+      dialog.addEventListener('pointerdown', down);
+      dialog.addEventListener('pointerup', up);
+      removeFallback = () => {
+        dialog.removeEventListener('pointerdown', down);
+        dialog.removeEventListener('pointerup', up);
+      };
+    }
+    return () => {
+      dialog.removeEventListener('cancel', onCancel);
+      removeFallback();
+    };
+  }, []);
 
   return (
     <dialog
       ref={ref}
       className="sheet"
-      aria-label={label}
+      aria-labelledby={titleId}
+      {...({ closedby: 'any' } as object)}
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <div className="sheet-inner">
         <header className="sheet-head">
-          <div className="sheet-title">{title}</div>
+          <h1 id={titleId} className="sheet-title">
+            {title}
+          </h1>
           {aside}
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => ref.current && void closeTopLayer(ref.current)}
+            aria-label="Close"
+          >
             <CloseIcon />
           </button>
         </header>

@@ -35,7 +35,7 @@
   --t-cap: 0.7rem;
   --gap: clamp(1rem, 3.2dvh, 2.25rem);
   --hit: 2.75rem;
-  color-scheme: light;
+  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -52,7 +52,6 @@
     --sage-2: #2f4136;
     --on-sage: #101411;
     --terra: #d98a68;
-    color-scheme: dark;
   }
 }
 
@@ -91,6 +90,25 @@ button {
 :focus-visible {
   outline: 2px solid var(--sage);
   outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/* Text for screen readers only (Modern Web Guidance: accessibility). */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }
 
 /* Equal-width digit cells (the typeface's figures are proportional). */
@@ -272,7 +290,7 @@ button {
   display: flex;
   justify-content: center;
   gap: clamp(0.4rem, 2.4vw, 0.65rem);
-  width: min(100%, 17rem);
+  width: min(100%, 19rem);
   height: var(--hit);
 }
 
@@ -405,6 +423,7 @@ button {
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;
+  will-change: transform; /* turned by the finger: keep it on its own layer */
   transition: opacity 0.25s;
 }
 
@@ -484,7 +503,7 @@ button {
   height: 1.3rem;
 }
 
-.round[aria-pressed='true'] {
+.round[data-on='true'] {
   color: var(--sage);
   border-color: var(--sage);
 }
@@ -557,19 +576,61 @@ button {
   overscroll-behavior: contain;
 }
 
-.sheet[open] {
-  animation: sheet-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+/* Entry and exit (Modern Web Guidance: animate-to-from-top-layer). Closed state first; the open
+   state excludes [data-closing], the exit fallback for browsers without `overlay`. */
+.sheet {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-behavior: allow-discrete;
 }
 
-@keyframes sheet-in {
-  from {
-    transform: translateY(1.5rem);
+.sheet:is([open]):where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  .sheet:is([open]):where(:not([data-closing])) {
     opacity: 0;
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .sheet {
+    transform: translateY(1.5rem);
+  }
+
+  .sheet:is([open]):where(:not([data-closing])) {
+    transform: none;
+  }
+
+  @starting-style {
+    .sheet:is([open]):where(:not([data-closing])) {
+      transform: translateY(1.5rem);
+    }
+  }
+}
+
 .sheet::backdrop {
-  background: rgb(18 17 15 / 0.3);
+  background-color: rgb(18 17 15 / 0);
+  /* A scroll container that contains scroll, so the page never moves behind the sheet. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+.sheet:is([open]):where(:not([data-closing]))::backdrop {
+  background-color: rgb(18 17 15 / 0.3);
+}
+
+@starting-style {
+  .sheet:is([open]):where(:not([data-closing]))::backdrop {
+    background-color: rgb(18 17 15 / 0);
+  }
 }
 
 .sheet-inner {
@@ -845,11 +906,16 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet[open] {
-    animation: none;
+  /* A short fade only; colour changes stay, movement goes. */
+  .sheet,
+  .sheet::backdrop {
+    transition-duration: 0.1s;
   }
 
-  .beat span,
+  .beat span {
+    transition: background-color 0.18s;
+  }
+
   .range-ball,
   .range-seg {
     transition: none;

@@ -114,12 +114,13 @@ export default function App() {
 
       <div className="main">
         <section className="display">
-          <div className="tempo" aria-label={`${shownBpm} beats per minute`}>
+          <div className="tempo">
             <span className="tempo-unit" aria-hidden="true">
               <NoteGlyph value={settings.noteValue} className="tempo-note" />
               <span className="tempo-eq">=</span>
             </span>
             <Digits className="tempo-value" value={shownBpm} />
+            <span className="visually-hidden"> beats per minute</span>
           </div>
 
           <div className="beats" role="group" aria-label="Accents">
@@ -138,7 +139,13 @@ export default function App() {
           </div>
 
           {settings.rampOn && (
-            <button type="button" className="ramp" onClick={() => setSheet('ramp')} aria-label="Ramp settings">
+            <button
+              type="button"
+              className="ramp"
+              onClick={() => setSheet('ramp')}
+              aria-haspopup="dialog"
+              aria-label="Ramp settings"
+            >
               <span className="ramp-row">
                 <Digits className="ramp-val" value={settings.tempo} />
                 {live.done ? (
@@ -164,15 +171,22 @@ export default function App() {
       </div>
 
       <nav className="bar" aria-label="Controls">
-        <button type="button" className="pill" onClick={() => setSheet('time')} aria-label="Time signature">
+        <button
+          type="button"
+          className="pill"
+          onClick={() => setSheet('time')}
+          aria-haspopup="dialog"
+          aria-label={`Time signature ${settings.beatsPerBar}/${settings.noteValue}`}
+        >
           {settings.beatsPerBar}/{settings.noteValue}
         </button>
         <button
           type="button"
           className="round"
-          aria-pressed={settings.rampOn}
+          data-on={settings.rampOn}
           onClick={() => setSheet('ramp')}
-          aria-label="Ramp"
+          aria-haspopup="dialog"
+          aria-label={settings.rampOn ? 'Ramp, on' : 'Ramp, off'}
         >
           <RampIcon />
         </button>
